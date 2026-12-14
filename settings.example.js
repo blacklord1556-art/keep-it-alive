@@ -1,46 +1,54 @@
 // settings.example.js
 //
-// Copy this file to settings.js and put your real keys in it:
+//   cp settings.example.js settings.js      then put your real keys in settings.js
 //
-//     cp settings.example.js settings.js
-//
-// settings.js is git-ignored on purpose — it holds API keys, so it must never be
+// settings.js is git-ignored on purpose: it holds API keys, so it must never be
 // committed or shared. This example file is the only version that lives in git.
 //
-// One entry per sandbox you want kept alive. No limit on how many; each box is
-// read and acted on independently, and one bad entry does not stop the others.
-//
-//   name         label for the dashboard. Optional.
-//   machineId    the m_… id from InstaBox. Required.
-//   apiKey       an InstaBox API key that can read AND start this machine. Required.
-//   publicUrl    the box's public URL, so /health can be requested while it runs. Optional
-//                but strongly recommended: port traffic is what extends the run window.
-//   intervalSeconds  per-box override, 60–1500. Optional; defaults to the value below.
-//   enabled      set false to keep an entry but stop watching it. Optional.
+// There are two ways to list boxes. Use whichever stays readable at your size —
+// both can be present at once, and duplicates are reported, not silently merged.
 
 export default {
-  // How often to check every box that has no intervalSeconds of its own.
+  // How often each box is checked, unless a box sets its own. 60–1500 seconds.
   intervalSeconds: 300,
 
+  // ---------------------------------------------------------------- form 1: table
+  // One line per box, three fields you already have: id, key, url. Paste straight
+  // from a spreadsheet (tabs are fine). Column order does not matter — a field is
+  // recognised by its shape: m_… = id, ibk_… = key, http… = url, anything else
+  // is the label. Lines starting with # are comments. Scales to 100+ boxes.
+  table: `
+# label          machine id                        api key                             public url
+xeon-xmd         m_agrez56gefl375ufwi7lrlohui      ibk_REPLACE_WITH_YOUR_KEY           https://3001-agrez56gefl375ufwi7lrlohui.instabox.tech
+second-box       m_REPLACE_WITH_SECOND_MACHINE_ID   ibk_REPLACE_WITH_ITS_KEY            https://3001-second.instabox.tech
+third-box        m_REPLACE_WITH_THIRD_MACHINE_ID    ibk_REPLACE_WITH_ITS_KEY            https://3001-third.instabox.tech
+  `,
+
+  // ------------------------------------------------------------- form 2: objects
+  // Use this when a box needs something the table cannot say: its own interval,
+  // or an entry you want to keep in the file without watching it.
   servers: [
     {
-      name: 'xeon-xmd',
-      machineId: 'm_agrez56gefl375ufwi7lrlohui',
-      apiKey: 'ibk_replace_me_with_a_real_key',
-      publicUrl: 'https://3001-agrez56gefl375ufwi7lrlohui.instabox.tech',
-    },
-    {
-      name: 'second-box',
-      machineId: 'm_replace_me',
-      apiKey: 'ibk_replace_me_with_a_real_key',
+      name: 'xeon-xmd-obj',
+      machineId: 'm_REPLACE_ME',
+      apiKey: 'ibk_REPLACE_WITH_YOUR_KEY',
       publicUrl: 'https://3001-replace-me.instabox.tech',
-      intervalSeconds: 240,
-    },
-    {
-      name: 'spare-box',
-      machineId: 'm_also_replace_me',
-      apiKey: 'ibk_replace_me_with_a_real_key',
-      enabled: false,
+      intervalSeconds: 240, // optional, 60–1500
+      enabled: true, // optional, false keeps the entry but stops watching it
     },
   ],
 }
+
+// Fields, in order of how much they matter:
+//
+//   machineId   required   the m_… id from InstaBox; a rebuilt machine gets a new one
+//   apiKey      required   needs machines:read + machines:write for that machine
+//   publicUrl   strong     the box's /health URL. Without it the box can still be
+//                          woken, but there is no proof the bot answers and no "use"
+//                          registered, so the run window stays at 120 minutes
+//   name        optional   dashboard label; defaults to "box 1", "box 2"…
+//
+// A bad entry is isolated: it is reported on the dashboard and in the console as
+// one sentence, and every other box keeps running.
+//
+// After editing this file: dashboard → "Reload settings.js". No restart needed.

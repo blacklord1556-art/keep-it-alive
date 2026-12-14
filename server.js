@@ -222,8 +222,13 @@ server.listen(PORT, HOST, async () => {
     console.log(`  settings.js  found but declared no servers: ${sf.file}`)
   }
   for (const err of meta.settingsErrors) console.log(`  settings.js  ${err}`)
-  for (const s of meta.servers) {
+  // With 100 boxes the banner would scroll the useful lines away, so cap it.
+  const shown = meta.servers.slice(0, 10)
+  for (const s of shown) {
     console.log(`  - ${s.name.padEnd(14)} ${s.machineId || '(no machine)'}  every ${s.intervalSeconds}s`)
+  }
+  if (meta.servers.length > shown.length) {
+    console.log(`  - … and ${meta.servers.length - shown.length} more on the dashboard`)
   }
   console.log('  ready        dashboard is up')
   if (!PANEL && HOST === '127.0.0.1') {

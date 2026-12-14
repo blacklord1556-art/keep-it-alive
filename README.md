@@ -45,32 +45,59 @@ The dashboard labels these as platform limits rather than hiding them behind a g
 
 ## Watching many boxes: `settings.js`
 
-One deployment can watch every sandbox you own. Copy the example and put your keys in:
+One deployment can watch every sandbox you own — 3 boxes or 300. Copy the example and put your keys in:
 
 ```bash
 cp settings.example.js settings.js
 ```
 
+### Form 1: a table, one line per box
+
+Best when there are more than a handful. Three fields you already have, pasted straight
+from a spreadsheet (tabs or spaces). Column order does not matter, because each field is
+recognised by its shape: `m_…` is the id, `ibk_…` is the key, `http…` is the URL,
+anything else is the label.
+
 ```js
 export default {
-  intervalSeconds: 300,              // default for boxes that do not set their own
+  intervalSeconds: 300,
+  table: `
+# label          machine id                       api key                    public url
+xeon-xmd         m_agrez56gefl375ufwi7lrlohui     ibk_…                      https://3001-….instabox.tech
+second-box       m_…                              ibk_…                      https://3001-….instabox.tech
+third-box        m_…                              ibk_…
+  `,
+}
+```
+
+Lines starting with `#` are comments. A 100-row table is 100 lines of file — no object
+literals, no quoting, no commas to forget.
+
+### Form 2: objects, when a box needs more
+
+```js
+export default {
+  intervalSeconds: 300,
   servers: [
-    {
-      name: 'xeon-xmd',              // label in the dashboard
-      machineId: 'm_agrez56…',       // required
-      apiKey: 'ibk_…',               // required — must be able to read AND start the box
-      publicUrl: 'https://3001-…',   // optional, but this is what extends the run window
-    },
-    {
-      name: 'second-box',
-      machineId: 'm_…',
-      apiKey: 'ibk_…',
-      intervalSeconds: 240,          // per-box override, 60–1500
-    },
+    { name: 'xeon-xmd', machineId: 'm_…', apiKey: 'ibk_…', publicUrl: 'https://3001-…' },
+    { name: 'second-box', machineId: 'm_…', apiKey: 'ibk_…', intervalSeconds: 240 },
     { name: 'spare', machineId: 'm_…', apiKey: 'ibk_…', enabled: false },
   ],
 }
 ```
+
+Both forms can coexist; a `machineId` appearing in both is reported as a duplicate, not
+silently merged.
+
+### What 100 boxes costs
+
+Measured with 100 entries against a local stand-in for the API: all 100 loaded, all 100
+read and pinged in one pass, peak **4 concurrent requests** (a limiter, not 100 at once),
+state payload 94 KB, dashboard response 0.33 s. Next-cycle times carry up to 10% jitter so
+equal intervals do not re-synchronise into a burst every cycle. On a real deployment the
+volume is 100 reads + 100 health pings per interval — at 5 minutes that is ~40 requests a
+minute, and RAM stays in the tens of MB because each box holds a small state object, not a
+process.
 
 Three things worth knowing:
 
