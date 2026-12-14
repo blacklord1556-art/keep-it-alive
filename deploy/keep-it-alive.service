@@ -1,0 +1,28 @@
+[Unit]
+Description=Keep It Alive — InstaBox sandbox keep-alive dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+WorkingDirectory=/home/YOUR_USER/keep-it-alive
+ExecStart=/usr/bin/env node server.js
+Restart=always
+RestartSec=5
+# Sensible caps for a 1 GB box
+MemoryMax=256M
+Environment=NODE_ENV=production
+# Uncomment and set a token if you deliberately bind to a public interface
+# Environment=HOST=0.0.0.0
+# Environment=ACCESS_TOKEN=change-me
+
+# Hardening: the service only needs its own directory
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/YOUR_USER/keep-it-alive/data
+
+[Install]
+WantedBy=multi-user.target

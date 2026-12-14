@@ -1,0 +1,13 @@
+{
+  "name": "keep-it-alive",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Small self-hosted dashboard that keeps an InstaBox sandbox awake and reports its real state",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

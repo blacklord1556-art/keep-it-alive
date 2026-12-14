@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Keep It Alive</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #111823;
+    --panel-2: #0d141d;
+    --line: #1e2a38;
+    --text: #e6edf6;
+    --muted: #8b9bb0;
+    --ok: #35d07f;
+    --warn: #f0b429;
+    --err: #ff5c5c;
+    --accent: #4a9eff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 64px;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px; margin-top: 16px;
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 620px) { .row { grid-template-columns: 1fr; } }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  button {
+    padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #04121f; font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .stat .v { font-size: 17px; margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-word; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.running { background: rgba(53,208,127,.15); color: var(--ok); }
+  .pill.suspended, .pill.paused, .pill.cooldown { background: rgba(240,180,41,.15); color: var(--warn); }
+  .pill.error, .pill.unknown { background: rgba(255,92,92,.15); color: var(--err); }
+  #log {
+    margin: 0; padding: 0; list-style: none; max-height: 320px; overflow: auto;
+    font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  #log li { padding: 5px 0; border-bottom: 1px solid rgba(30,42,56,.6); display: flex; gap: 10px; }
+  #log li:last-child { border-bottom: none; }
+  #log .t { color: var(--muted); white-space: nowrap; }
+  #log .ok { color: var(--ok); }
+  #log .warn { color: var(--warn); }
+  #log .err { color: var(--err); }
+  #log .info { color: var(--muted); }
+  .banner {
+    border: 1px solid rgba(240,180,41,.35); background: rgba(240,180,41,.08);
+    color: #f3d79a; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin-top: 16px;
+  }
+  .banner b { color: #ffe6a8; }
+  #gate { max-width: 420px; margin: 12vh auto; }
+  .err { color: var(--err); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .okmsg { color: var(--ok); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  code { background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+
+<div id="gate" class="card" hidden>
+  <h1>Keep It Alive</h1>
+  <p class="sub">Enter the access token printed in this VPS's console on first start.</p>
+  <label for="token">Access token</label>
+  <input id="token" type="password" autocomplete="off" placeholder="48-character token" />
+  <div class="btns"><button class="primary" id="gateBtn">Unlock</button></div>
+  <div class="err" id="gateErr"></div>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <h1>Keep It Alive</h1>
+    <span class="sub" id="hostInfo"></span>
+  </header>
+
+  <div class="card">
+    <h2>Sandbox</h2>
+    <div class="grid">
+      <div class="stat"><div class="k">State</div><div class="v"><span class="pill unknown" id="sState">unknown</span></div></div>
+      <div class="stat"><div class="k">Run window</div><div class="v" id="sRun">—</div></div>
+      <div class="stat"><div class="k">Cooldown until</div><div class="v" id="sCool">—</div></div>
+      <div class="stat"><div class="k">Last ping</div><div class="v" id="sPing">—</div></div>
+      <div class="stat"><div class="k">Next ping in</div><div class="v" id="sNext">—</div></div>
+      <div class="stat"><div class="k">Pings ok / fail</div><div class="v" id="sCounts">—</div></div>
+    </div>
+    <div class="btns">
+      <button id="pingBtn">Ping now</button>
+      <button id="refreshBtn">Refresh state</button>
+      <button id="restartBtn">Restart bot process</button>
+    </div>
+    <div class="okmsg" id="actionMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Target</h2>
+    <label for="publicUrl">Public URL of the sandbox</label>
+    <input id="publicUrl" type="url" placeholder="https://3001-xxxxxxxx.instabox.tech" />
+    <p class="hint">The pinger requests <code>/health</code> on this host. That request is what counts as activity.</p>
+
+    <label for="apiKey">InstaBox API key</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="paste a new key to replace the saved one" />
+    <p class="hint" id="keyState">Stored on this server only, chmod 600. It is never sent back to this page.</p>
+
+    <div class="row">
+      <div>
+        <label for="machineId">Machine</label>
+        <input id="machineId" placeholder="m_xxxxxxxxxxxx" />
+        <p class="hint"><button id="loadMachines" style="padding:4px 10px;font-size:12px;margin-top:6px">List machines with saved key</button></p>
+      </div>
+      <div>
+        <label for="interval">Ping interval</label>
+        <select id="interval">
+          <option value="120">every 2 minutes</option>
+          <option value="300">every 5 minutes</option>
+          <option value="600">every 10 minutes</option>
+          <option value="900">every 15 minutes</option>
+          <option value="1200">every 20 minutes</option>
+        </select>
+        <p class="hint">Must stay under 25 minutes or the idle pause can fire in the gap.</p>
+      </div>
+    </div>
+
+    <div class="btns"><button class="primary" id="saveBtn">Save and start</button></div>
+    <div class="okmsg" id="saveMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Activity</h2>
+    <ul id="log"></ul>
+  </div>
+
+  <div class="banner">
+    <b>What pinging can and cannot fix.</b> It defeats the idle pause, and a request to the public port
+    also resumes a suspended machine. It cannot extend the maximum run time or shorten a cooldown —
+    those are platform limits, and the panel above shows the real numbers when they apply.
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get token() { return sessionStorage.getItem('kia_token') || ''; },
+    set token(v) { sessionStorage.setItem('kia_token', v); }
+  };
+
+  const fmtTime = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d) ? String(iso) : d.toLocaleString();
+  };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ago = (ms) => {
+    if (!Number.isFinite(ms)) return '—';
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + 's';
+    if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+    return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+  };
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      ...opts,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Access-Token': store.token,
+        ...(opts.headers || {})
+      }
+    });
+    if (res.status === 401) { showGate(); throw new Error('unauthorized'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  function showGate() {
+    $('app').hidden = true;
+    $('gate').hidden = false;
+  }
+  function showApp() {
+    $('gate').hidden = true;
+    $('app').hidden = false;
+  }
+
+  $('gateBtn').onclick = async () => {
+    store.token = $('token').value.trim();
+    $('gateErr').textContent = '';
+    try { await boot(); sessionStorage.setItem('kia_ok', '1'); }
+    catch (e) { $('gateErr').textContent = e.message === 'unauthorized' ? 'That token was rejected.' : e.message; }
+  };
+  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('gateBtn').click(); });
+
+  function renderMachine(s) {
+    const el = $('sState');
+    const st = (s.machine && s.machine.state) || 'unknown';
+    el.textContent = st;
+    el.className = 'pill ' + (['running','suspended','paused'].includes(st) ? st : (st === 'unknown' ? 'unknown' : st));
+    if (s.machine) {
+      $('sRun').textContent = s.machine.runStartedAt ? fmtTime(s.machine.runStartedAt) : '—';
+      $('sCool').textContent = s.machine.cooldownUntil && new Date(s.machine.cooldownUntil) > new Date()
+        ? fmtTime(s.machine.cooldownUntil) : 'none';
+      $('hostInfo').textContent = `${s.machine.name || ''} · max run ${s.machine.maxRunMinutes ?? '?'} min · up ${s.uptime || ''}`;
+    } else {
+      $('sRun').textContent = '—';
+      $('sCool').textContent = '—';
+      $('hostInfo').textContent = s.uptime ? 'dashboard up ' + s.uptime : '';
+    }
+    const st2 = s.stats || {};
+    $('sPing').textContent = st2.lastAt
+      ? `${st2.lastStatus ?? '—'} · ${st2.lastLatencyMs ?? '—'} ms · ${ago(Date.now() - st2.lastAt)} ago`
+      : 'never';
+    $('sCounts').textContent = `${st2.ok ?? 0} / ${st2.fail ?? 0}`;
+    $('sNext').dataset.at = st2.nextPingAt || '';
+    tickCountdown();
+  }
+
+  function tickCountdown() {
+    const at = Number($('sNext').dataset.at || 0);
+    $('sNext').textContent = at ? ago(at - Date.now()) : '—';
+  }
+  setInterval(tickCountdown, 1000);
+
+  function renderLog(entries) {
+    $('log').innerHTML = (entries || []).slice(0, 80).map((e) => {
+      const t = new Date(e.t).toLocaleTimeString();
+      return `<li><span class="t">${t}</span><span class="${esc(e.level)}">${esc(e.message)}</span></li>`;
+    }).join('') || '<li><span class="info">No activity yet.</span></li>';
+  }
+
+  function fillConfig(c) {
+    $('publicUrl').value = c.publicUrl || '';
+    $('machineId').value = c.machineId || '';
+    if (c.intervalSeconds) {
+      const opt = [...$('interval').options].find((o) => Number(o.value) === c.intervalSeconds);
+      if (!opt) {
+        const o = document.createElement('option');
+        o.value = String(c.intervalSeconds); o.textContent = `every ${Math.round(c.intervalSeconds/60)} minutes`;
+        $('interval').appendChild(o);
+      }
+      $('interval').value = String(c.intervalSeconds);
+    }
+    $('keyState').textContent = c.hasKey
+      ? `Key saved: ${c.keyMasked} — paste a new one only to replace it.`
+      : 'No key saved yet. Paste one to enable machine state, restart, and machine listing.';
+    $('apiKey').placeholder = c.hasKey ? 'leave blank to keep the saved key' : 'paste your InstaBox API key';
+  }
+
+  let pollTimer = null;
+  async function refresh() {
+    try {
+      const s = await api('/api/state');
+      showApp();
+      fillConfig(s.config);
+      renderMachine(s);
+      renderLog(s.log);
+    } catch (e) {
+      if (e.message !== 'unauthorized') console.error(e);
+    }
+  }
+
+  async function boot() {
+    const s = await api('/api/state');
+    showApp();
+    fillConfig(s.config);
+    renderMachine(s);
+    renderLog(s.log);
+    clearInterval(pollTimer);
+    pollTimer = setInterval(refresh, 5000);
+  }
+
+  $('saveBtn').onclick = async () => {
+    $('saveMsg').textContent = 'Saving…';
+    try {
+      const body = {
+        publicUrl: $('publicUrl').value.trim(),
+        machineId: $('machineId').value.trim(),
+        intervalSeconds: Number($('interval').value)
+      };
+      const k = $('apiKey').value.trim();
+      if (k) body.apiKey = k;
+      await api('/api/config', { method: 'POST', body: JSON.stringify(body) });
+      $('apiKey').value = '';
+      $('saveMsg').textContent = 'Saved. Pinging on the new schedule.';
+      await refresh();
+    } catch (e) { $('saveMsg').textContent = 'Error: ' + e.message; }
+  };
+
+  $('pingBtn').onclick = async () => {
+    $('actionMsg').textContent = 'Pinging…';
+    try {
+      const r = await api('/api/ping', { method: 'POST' });
+      $('actionMsg').textContent = r.result && r.result.ok
+        ? `OK — HTTP ${r.result.status} in ${r.result.ms} ms`
+        : `Failed — ${(r.result && (r.result.error || ('HTTP ' + r.result.status))) || 'unknown'}`;
+      renderMachine(r); renderLog(r.log);
+    } catch (e) { $('actionMsg').textContent = 'Error: ' + e.message; }
+  };
+
+  $('refreshBtn').onclick = async () => {
+    $('actionMsg').textContent = 'Refreshing…';
+    try {
+      const s = await api('/api/refresh', { method: 'POST' });
+      renderMachine({ ...s, uptime: '' }); renderLog(s.log);
+      $('actionMsg').textContent = 'State refreshed.';
+    } catch (e) { $('actionMsg').textContent = 'Error: ' + e.message; }
+  };
+
+  $('restartBtn').onclick = async () => {
+    if (!confirm('Send pkill to the bot process inside the sandbox? Your supervisor should restart it.')) return;
+    $('actionMsg').textContent = 'Restarting…';
+    try {
+      const r = await api('/api/restart-bot', { method: 'POST' });
+      $('actionMsg').textContent = 'Sent: ' + (r.stdout || '(no output)').trim();
+    } catch (e) { $('actionMsg').textContent = 'Error: ' + e.message; }
+  };
+
+  $('loadMachines').onclick = async () => {
+    $('saveMsg').textContent = 'Loading machines…';
+    try {
+      const r = await api('/api/machines', { method: 'POST', body: '{}' });
+      const list = r.machines || [];
+      if (!list.length) { $('saveMsg').textContent = 'No machines returned for that key.'; return; }
+      $('saveMsg').innerHTML = 'Click one to fill the field: ' + list.map((m) =>
+        `<button data-id="${esc(m.id)}" style="padding:4px 10px;font-size:12px;margin:4px 4px 0 0">${esc(m.name)} · ${esc(m.state)}</button>`
+      ).join('');
+      [...document.querySelectorAll('[data-id]')].forEach((b) => {
+        b.onclick = () => { $('machineId').value = b.dataset.id; };
+      });
+    } catch (e) { $('saveMsg').textContent = 'Error: ' + e.message; }
+  };
+
+  if (store.token && sessionStorage.getItem('kia_ok')) boot().catch(() => showGate());
+  else showGate();
+})();
+</script>
+</body>
+</html>
