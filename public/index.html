@@ -104,8 +104,10 @@
       <div class="stat"><div class="k">Run window</div><div class="v" id="sRun">—</div></div>
       <div class="stat"><div class="k">Cooldown until</div><div class="v" id="sCool">—</div></div>
       <div class="stat"><div class="k">Last ping</div><div class="v" id="sPing">—</div></div>
-      <div class="stat"><div class="k">Next ping in</div><div class="v" id="sNext">—</div></div>
-      <div class="stat"><div class="k">Pings ok / fail</div><div class="v" id="sCounts">—</div></div>
+      <div class="stat"><div class="k">Next cycle in</div><div class="v" id="sNext">—</div></div>
+      <div class="stat"><div class="k">Last action</div><div class="v" id="sAction">—</div></div>
+      <div class="stat"><div class="k">Health ok / fail</div><div class="v" id="sCounts">—</div></div>
+      <div class="stat"><div class="k">Wake / resume / start</div><div class="v" id="sApi">—</div></div>
     </div>
     <div class="btns">
       <button id="pingBtn">Ping now</button>
@@ -119,7 +121,7 @@
     <h2>Target</h2>
     <label for="publicUrl">Public URL of the sandbox</label>
     <input id="publicUrl" type="url" placeholder="https://3001-xxxxxxxx.instabox.tech" />
-    <p class="hint">The pinger requests <code>/health</code> on this host. That request is what counts as activity.</p>
+    <p class="hint">Requested at <code>/health</code> only while the machine is running. That request is what counts as use.</p>
 
     <label for="apiKey">InstaBox API key</label>
     <input id="apiKey" type="password" autocomplete="off" placeholder="paste a new key to replace the saved one" />
@@ -154,9 +156,12 @@
   </div>
 
   <div class="banner">
-    <b>What pinging can and cannot fix.</b> It defeats the idle pause, and a request to the public port
-    also resumes a suspended machine. It cannot extend the maximum run time or shorten a cooldown —
-    those are platform limits, and the panel above shows the real numbers when they apply.
+    <b>Each cycle reads the machine, then acts on its state.</b>
+    <b>running</b> → health request (that traffic counts as <i>use</i>, which grows the free-plan run toward 480 minutes).
+    <b>paused</b> → <code>POST /wake</code> if it paused itself, otherwise <code>POST /resume</code>.
+    <b>stopped</b> → <code>POST /start</code>.
+    <b>cooldown</b> → nothing, because every wake is refused until it ends.
+    Wake and resume calls do <i>not</i> count as use, so the health request is kept alongside them.
   </div>
 </div>
 
@@ -234,6 +239,9 @@
       ? `${st2.lastStatus ?? '—'} · ${st2.lastLatencyMs ?? '—'} ms · ${ago(Date.now() - st2.lastAt)} ago`
       : 'never';
     $('sCounts').textContent = `${st2.ok ?? 0} / ${st2.fail ?? 0}`;
+    $('sApi').textContent = `${st2.wakes ?? 0} / ${st2.resumes ?? 0} / ${st2.starts ?? 0}`;
+    const a = st2.lastAction;
+    $('sAction').textContent = a ? `${a.kind} · ${a.detail} · ${ago(Date.now() - a.at)} ago` : '—';
     $('sNext').dataset.at = st2.nextPingAt || '';
     tickCountdown();
   }

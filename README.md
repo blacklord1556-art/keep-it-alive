@@ -8,14 +8,28 @@ It runs on a cheap 1 GB VPS. No database, no build step, **zero npm dependencies
 
 ## What it actually does
 
-Two independent signals, both visible in the dashboard:
+Every cycle **reads the machine through the API, then takes one action based on its state.** Nothing is guessed from an HTTP failure.
 
-| Signal | How | What it achieves |
+| Machine state | The action it takes | Why |
 |---|---|---|
-| **Health ping** | `GET <your-sandbox>/health` on a timer | A request arriving on the public port counts as activity, so the idle pause never fires |
-| **State read** | `GET /v1/machines/{id}` with your API key | Shows real `state`, the configured max run time, and any cooldown |
+| `running` | `GET <public URL>/health` | Proves the bot answers, and this traffic counts as **use** |
+| `paused` / `suspended`, with `autoSuspendedAt` set | `POST /v1/machines/{id}/wake` | The machine paused *itself*, so a wake is the documented way back |
+| `paused` / `suspended`, no `autoSuspendedAt` | `POST /v1/machines/{id}/resume` | It was paused by request; `wake` does not work on one of those |
+| `stopped` | `POST /v1/machines/{id}/start` | Files are kept, processes are gone |
+| any state with `cooldownUntil` in the future | nothing, and it says how long | Every wake/start/resume is refused with `409 machine_cooldown` until then |
+| `starting` / `resuming` / `stopping` / `pausing` | wait | One operation at a time per machine |
 
-The ping doubles as a wake-up: a suspended machine resumes when its public port is touched. That means **no start/wake API call is needed**, and the dashboard never has to guess an endpoint.
+`resume` and `start` answer `202` with an operation, so the cycle follows it (`GET /v1/operations/{id}?wait=20s`) and reports `succeeded` or `failed` instead of assuming.
+
+### Why both calls
+
+This is the part worth understanding, because it decides how long the machine stays up.
+
+InstaBox's free plan starts each run at **120 minutes** and grows it toward **480** only while the machine is genuinely in use. The docs are explicit that *"activity leases and wake calls keep a machine from an idle pause, but they do not count as use here"*, while requests to the machine's ports **do** count.
+
+So an API-only loop that just calls `wake` would keep the machine unpaused but leave the run at 120 minutes, and an HTTP-only loop would grow the run but couldn't recover a machine that was paused by request or stopped.
+
+The two together cover each other: `wake` / `resume` / `start` for recovery, and the `/health` request while running, so the run keeps extending.
 
 ### What it cannot do
 
@@ -121,15 +135,26 @@ The interval is clamped to **60–1500 seconds**. Anything above 25 minutes risk
 
 ## API surface used
 
-Verified against a live InstaBox account; nothing here is invented:
+Taken from the published OpenAPI document (`https://api.instabox.sh/v1/openapi.json`) and verified against a live account:
 
 ```
-GET  /v1/machines               -> { machines: [...] }
-GET  /v1/machines/{id}          -> machine object
-POST /v1/machines/{id}/exec     -> { stdout, stderr, exitCode }   body: { "cmd": "..." }
+GET  /v1/machines                        -> { machines: [...] }
+GET  /v1/machines/{id}                   -> machine object          (never wakes it)
+POST /v1/machines/{id}/wake              -> 200 + machine           (body {} only; refuses unknown fields)
+POST /v1/machines/{id}/resume            -> 202 + operation         (requires Idempotency-Key)
+POST /v1/machines/{id}/start             -> 202 + operation         (requires Idempotency-Key)
+GET  /v1/operations/{id}?wait=20s        -> operation               (long-poll, capped at 30s)
+POST /v1/machines/{id}/exec              -> { stdout, stderr, exitCode }
 ```
 
-The machine object carries `state`, `runStartedAt`, `cooldownUntil`, `maxRunMinutes`, `autoSuspendAfterSeconds` — which is why the dashboard can display real limits instead of a vague "online".
+Notes that shaped the code:
+
+- `wake` returns the machine, not an operation — so there is nothing to follow.
+- `resume` and `start` require an `Idempotency-Key` header; a UUID is generated per call.
+- Operations carry `state: queued | running | succeeded | failed`, and a `phase` for progress.
+- Free-plan cooldowns refuse *every* route — `exec`, SSH, file reads, public URLs, `wake`, `resume`, `start` — with `409 machine_cooldown`, `retryable: true`, and `retryAfterSeconds`. Retrying inside one is pointless, so the loop waits instead.
+
+The machine object carries `state`, `runStartedAt`, `cooldownUntil`, `autoSuspendedAt`, `maxRunMinutes` and `autoSuspendAfterSeconds`, which is why the dashboard can show real limits instead of a vague "online".
 
 ---
 
