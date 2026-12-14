@@ -224,7 +224,8 @@ server.listen(PORT, HOST, async () => {
   console.log('')
   console.log(`  ${c('Keep It Alive', 'bold', 'cyan')}${PANEL ? c('  ·  panel mode', 'grey') : ''}`)
   row('listening', `http://${HOST}:${PORT}`)
-  row('access token', tokenEnvName() ? c(`(from ${tokenEnvName()})`, 'grey') : token, ['yellow'])
+  row('access token', tokenEnvName() ? `(from ${tokenEnvName()})` : token,
+    tokenEnvName() ? ['grey'] : ['yellow'])
   row('boxes', `${meta.count} from ${meta.source}`, meta.count ? ['green'] : ['red'])
   if (sf.exists && meta.source !== 'settings.js' && meta.settingsErrors.length === 0) {
     row('settings.js', c(`found but declared no servers: ${sf.file}`, 'yellow'))
