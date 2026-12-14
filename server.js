@@ -5,7 +5,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { accessToken, getConfig, publicConfig, saveConfig, tokenMatches, clampInterval } from './lib/store.js'
+import { accessToken, getConfig, publicConfig, saveConfig, tokenMatches, tokenEnvName, clampInterval } from './lib/store.js'
 import { execOnMachine, listMachines } from './lib/instabox.js'
 import { settingsFileInfo } from './lib/settings.js'
 import {
@@ -37,7 +37,7 @@ if (!token) {
   console.error('[fatal] could not establish an access token')
   process.exit(1)
 }
-if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !process.env.ACCESS_TOKEN) {
+if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !tokenEnvName()) {
   console.log('')
   console.log('  No ACCESS_TOKEN set, and this is not a loopback bind.')
   console.log(`  Using the token in data/token.txt: ${token}`)
@@ -113,7 +113,7 @@ const server = http.createServer(async (req, res) => {
         config: publicConfig(),
         ...snapshot(),
         uptime: uptimeText(Date.now() - STARTED),
-        tokenSource: process.env.ACCESS_TOKEN ? 'env' : 'file',
+        tokenSource: tokenEnvName() || 'file',
         panel: PANEL,
       })
     }
@@ -213,7 +213,7 @@ server.listen(PORT, HOST, async () => {
   console.log('')
   console.log('  Keep It Alive')
   console.log(`  listening    http://${HOST}:${PORT}`)
-  console.log(`  access token ${process.env.ACCESS_TOKEN ? '(from ACCESS_TOKEN)' : token}`)
+  console.log(`  access token ${tokenEnvName() ? `(from ${tokenEnvName()})` : token}`)
   console.log(`  boxes        ${meta.count} from ${meta.source}${PANEL ? '  (panel mode)' : ''}`)
   if (sf.exists && meta.source !== 'settings.js' && meta.settingsErrors.length === 0) {
     console.log(`  settings.js  found but declared no servers: ${sf.file}`)

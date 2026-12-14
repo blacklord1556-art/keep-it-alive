@@ -172,7 +172,8 @@ Environment variables:
 | `SERVER_PORT` | — | Set by Pterodactyl/Wings for the allocated port; also switches the app into panel mode |
 | `PANEL` | auto | `1` forces panel mode (bind `0.0.0.0`, expect `SERVER_PORT`) |
 | `HOST` | `127.0.0.1`, `0.0.0.0` in panel mode | Interface to bind |
-| `ACCESS_TOKEN` | generated into `data/token.txt` | Pins the dashboard token; set this on a panel |
+| `DASHBOARD_TOKEN` | generated into `data/token.txt` | Pins the dashboard token. Checked first, and the right variable to use on a panel |
+| `ACCESS_TOKEN` | — | Legacy alias, still honoured. On the stock Node.js egg this variable is the *Git* token, so do not reuse it |
 | `SETTINGS_FILE` | `./settings.js` | Alternate path for the multi-box config |
 | `DATA_DIR` | `./data` | Where config and token live |
 | `INSTABOX_BASE` | `https://api.instabox.sh` | Only change if the API moves |
@@ -182,6 +183,8 @@ The interval is clamped to **60–1500 seconds**. Anything above 25 minutes risk
 ---
 
 ## Hosting on a Pterodactyl panel
+
+Step-by-step walkthrough, including the admin route and a troubleshooting table: [`deploy/pterodactyl.md`](deploy/pterodactyl.md).
 
 It works, because this is just a long-lived Node process with no database and no build step. A few panel-specific things decide whether it runs or restart-loops.
 
@@ -194,7 +197,7 @@ It works, because this is just a long-lived Node process with no database and no
 | `MAIN_FILE` | `server.js` | The generic egg's default startup command points at `index.js`, so this is the one field you must not skip |
 | `USER_UPLOAD` | `1` | If you upload the zip through the file manager instead of cloning |
 | `GIT_ADDRESS` | `https://github.com/blacklord1556-art/keep-it-alive` | Alternative to uploading; pair with `AUTO_UPDATE=1` |
-| `ACCESS_TOKEN` | a long random string | Without it a token is generated into `data/token.txt`, which is fine but easier to lose |
+| `DASHBOARD_TOKEN` | a long random string | Without it a token is generated into `data/token.txt`, which is fine but easier to lose. Do not use the egg's `ACCESS_TOKEN` field — that one is for Git credentials |
 
 **Startup command.** Edit it to `node /home/container/{{MAIN_FILE}}`. The stock command hardcodes `/home/container/index.js`.
 
