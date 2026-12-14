@@ -246,6 +246,22 @@ It works, because this is just a long-lived Node process with no database and no
 
 ---
 
+## What the console shows
+
+Coloured by level — green ok, yellow warn, red error, grey routine — with the box name in
+cyan and a timestamp. Colours are written to stdout only: the dashboard's JSON log is always
+plain text, so escape codes never reach the browser.
+
+Automatic, with one wrinkle worth knowing: a panel container's stdout is a pipe, not a TTY,
+yet the panel console renders ANSI. So *auto* means "a TTY **or** panel mode". Force it with
+`COLOR=always` / `COLOR=never`, or turn it off with `NO_COLOR=1` (which wins over everything).
+
+Routine `health 200` lines are suppressed to keep the console readable, except one heartbeat
+every six cycles per box, so a quiet console still proves it is alive. State changes, wake /
+resume / start, cooldowns and errors always print.
+
+---
+
 ## API surface used
 
 Taken from the published OpenAPI document (`https://api.instabox.sh/v1/openapi.json`) and verified against a live account:

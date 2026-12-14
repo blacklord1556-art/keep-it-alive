@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { accessToken, getConfig, publicConfig, saveConfig, tokenMatches, tokenEnvName, clampInterval } from './lib/store.js'
 import { execOnMachine, listMachines } from './lib/instabox.js'
 import { settingsFileInfo } from './lib/settings.js'
+import { c, configureColor, stateStyle } from './lib/color.js'
 import {
   pingNow,
   refreshNow,
@@ -29,6 +30,9 @@ const PANEL = Boolean(process.env.SERVER_PORT) || process.env.PANEL === '1'
 const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 8787)
 const HOST = process.env.HOST || (PANEL ? '0.0.0.0' : '127.0.0.1')
 
+// Colours for the console: TTY or panel by default, COLOR=always/never to force.
+configureColor({ panel: PANEL })
+
 // --- startup token -----------------------------------------------------------
 // On loopback the token comes from data/token.txt (printed on first run). On a
 // public bind the token is mandatory: if none was supplied one is generated now,
@@ -40,9 +44,9 @@ if (!token) {
 }
 if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !tokenEnvName()) {
   console.log('')
-  console.log('  No ACCESS_TOKEN set, and this is not a loopback bind.')
+  console.log('  No DASHBOARD_TOKEN set, and this is not a loopback bind.')
   console.log(`  Using the token in data/token.txt: ${token}`)
-  console.log('  Set ACCESS_TOKEN in the panel/env vars to pin it there instead.')
+  console.log('  Set DASHBOARD_TOKEN in the panel/env vars to pin it there instead.')
 }
 
 // --- helpers -----------------------------------------------------------------
@@ -213,29 +217,33 @@ server.listen(PORT, HOST, async () => {
   const meta = snapshot()
   const sf = settingsFileInfo()
 
+  // Labels dim, values plain, so a wall of text still reads at a glance.
+  const row = (label, value, style) =>
+    console.log(`  ${c(label.padEnd(13), 'dim')}${style ? c(value, ...style) : value}`)
+
   console.log('')
-  console.log('  Keep It Alive')
-  console.log(`  listening    http://${HOST}:${PORT}`)
-  console.log(`  access token ${tokenEnvName() ? `(from ${tokenEnvName()})` : token}`)
-  console.log(`  boxes        ${meta.count} from ${meta.source}${PANEL ? '  (panel mode)' : ''}`)
+  console.log(`  ${c('Keep It Alive', 'bold', 'cyan')}${PANEL ? c('  ·  panel mode', 'grey') : ''}`)
+  row('listening', `http://${HOST}:${PORT}`)
+  row('access token', tokenEnvName() ? c(`(from ${tokenEnvName()})`, 'grey') : token, ['yellow'])
+  row('boxes', `${meta.count} from ${meta.source}`, meta.count ? ['green'] : ['red'])
   if (sf.exists && meta.source !== 'settings.js' && meta.settingsErrors.length === 0) {
-    console.log(`  settings.js  found but declared no servers: ${sf.file}`)
+    row('settings.js', c(`found but declared no servers: ${sf.file}`, 'yellow'))
   }
-  for (const err of meta.settingsErrors) console.log(`  settings.js  ${err}`)
+  for (const err of meta.settingsErrors) row('settings.js', c(err, 'red'))
   // With 100 boxes the banner would scroll the useful lines away, so cap it.
   const shown = meta.servers.slice(0, 10)
   for (const s of shown) {
-    console.log(`  - ${s.name.padEnd(14)} ${s.machineId || '(no machine)'}  every ${s.intervalSeconds}s`)
+    console.log(`  ${c('-', 'grey')} ${c(s.name.padEnd(14), 'cyan')} ${c(s.machineId || '(no machine)', 'grey')}  ${c(`every ${s.intervalSeconds}s`, 'dim')}`)
   }
   if (meta.servers.length > shown.length) {
-    console.log(`  - … and ${meta.servers.length - shown.length} more on the dashboard`)
+    console.log(`  ${c('-', 'grey')} ${c(`… and ${meta.servers.length - shown.length} more`, 'dim')} ${c('on the dashboard', 'grey')}`)
   }
-  console.log('  ready        dashboard is up')
+  row('ready', 'dashboard is up', ['green', 'bold'])
   if (!PANEL && HOST === '127.0.0.1') {
     console.log('')
-    console.log('  Bound to loopback. From your laptop:')
-    console.log(`    ssh -L ${PORT}:127.0.0.1:${PORT} user@this-host`)
-    console.log(`    then open http://127.0.0.1:${PORT}`)
+    console.log(`  ${c('Bound to loopback. From your laptop:', 'dim')}`)
+    console.log(`    ${c(`ssh -L ${PORT}:127.0.0.1:${PORT} user@this-host`, 'cyan')}`)
+    console.log(`    ${c(`then open http://127.0.0.1:${PORT}`, 'cyan')}`)
   }
   console.log('')
   await startScheduler()
@@ -244,7 +252,10 @@ server.listen(PORT, HOST, async () => {
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     const s = snapshot()
-    console.log(`[exit] ${sig} — ${s.count} box(es) last seen: ${s.servers.map((x) => `${x.name}=${x.machine?.state || '?'}`).join(' ')}`)
+    const seen = s.servers
+      .map((x) => `${c(x.name, 'cyan')}=${c(x.machine?.state || '?', ...stateStyle(x.machine?.state))}`)
+      .join(' ')
+    console.log(`${c(`[exit] ${sig}`, 'dim')} — ${s.count} box(es) last seen: ${seen}`)
     process.exit(0)
   })
 }
