@@ -3,3 +3,6 @@ data/
 .env
 *.log
 .DS_Store
+
+# Real API keys live here — never commit this one.
+settings.js

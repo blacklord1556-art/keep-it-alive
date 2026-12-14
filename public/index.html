@@ -23,7 +23,7 @@
     background: var(--bg); color: var(--text);
     font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
-  .wrap { max-width: 940px; margin: 0 auto; }
+  .wrap { max-width: 1040px; margin: 0 auto; }
   header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
   h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
   .sub { color: var(--muted); font-size: 13px; }
@@ -43,28 +43,34 @@
   .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
   .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
   button {
-    padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line);
-    background: var(--panel-2); color: var(--text); font: inherit; font-size: 14px;
+    padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); font: inherit; font-size: 13.5px;
     cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: #04121f; font-weight: 600; }
   button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
   .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
   .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .stat .v { font-size: 17px; margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-word; }
+  .stat .v { font-size: 16px; margin-top: 4px; font-variant-numeric: tabular-nums; word-break: break-word; }
   .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
   .pill.running { background: rgba(53,208,127,.15); color: var(--ok); }
-  .pill.suspended, .pill.paused, .pill.cooldown { background: rgba(240,180,41,.15); color: var(--warn); }
-  .pill.error, .pill.unknown { background: rgba(255,92,92,.15); color: var(--err); }
+  .pill.suspended, .pill.paused, .pill.cooldown, .pill.starting, .pill.resuming { background: rgba(240,180,41,.15); color: var(--warn); }
+  .pill.error, .pill.unknown, .pill.stopped { background: rgba(255,92,92,.15); color: var(--err); }
+  .server { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; background: var(--panel-2); }
+  .server-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .server-head .nm { font-weight: 600; font-size: 15px; }
+  .server-head .id { color: var(--muted); font-size: 12px; font-family: ui-monospace, Menlo, monospace; }
+  .server-head .spacer { flex: 1; }
   #log {
-    margin: 0; padding: 0; list-style: none; max-height: 320px; overflow: auto;
+    margin: 0; padding: 0; list-style: none; max-height: 360px; overflow: auto;
     font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   #log li { padding: 5px 0; border-bottom: 1px solid rgba(30,42,56,.6); display: flex; gap: 10px; }
   #log li:last-child { border-bottom: none; }
   #log .t { color: var(--muted); white-space: nowrap; }
+  #log .who { color: var(--accent); white-space: nowrap; min-width: 92px; }
   #log .ok { color: var(--ok); }
   #log .warn { color: var(--warn); }
   #log .err { color: var(--err); }
@@ -74,6 +80,7 @@
     color: #f3d79a; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin-top: 16px;
   }
   .banner b { color: #ffe6a8; }
+  .banner.info { border-color: rgba(74,158,255,.35); background: rgba(74,158,255,.08); color: #a8cdf7; }
   #gate { max-width: 420px; margin: 12vh auto; }
   .err { color: var(--err); font-size: 13px; margin-top: 10px; min-height: 18px; }
   .okmsg { color: var(--ok); font-size: 13px; margin-top: 10px; min-height: 18px; }
@@ -84,7 +91,7 @@
 
 <div id="gate" class="card" hidden>
   <h1>Keep It Alive</h1>
-  <p class="sub">Enter the access token printed in this VPS's console on first start.</p>
+  <p class="sub">Enter the access token printed in this host's console on first start.</p>
   <label for="token">Access token</label>
   <input id="token" type="password" autocomplete="off" placeholder="48-character token" />
   <div class="btns"><button class="primary" id="gateBtn">Unlock</button></div>
@@ -98,272 +105,261 @@
   </header>
 
   <div class="card">
-    <h2>Sandbox</h2>
-    <div class="grid">
-      <div class="stat"><div class="k">State</div><div class="v"><span class="pill unknown" id="sState">unknown</span></div></div>
-      <div class="stat"><div class="k">Run window</div><div class="v" id="sRun">—</div></div>
-      <div class="stat"><div class="k">Cooldown until</div><div class="v" id="sCool">—</div></div>
-      <div class="stat"><div class="k">Last ping</div><div class="v" id="sPing">—</div></div>
-      <div class="stat"><div class="k">Next cycle in</div><div class="v" id="sNext">—</div></div>
-      <div class="stat"><div class="k">Last action</div><div class="v" id="sAction">—</div></div>
-      <div class="stat"><div class="k">Health ok / fail</div><div class="v" id="sCounts">—</div></div>
-      <div class="stat"><div class="k">Wake / resume / start</div><div class="v" id="sApi">—</div></div>
-    </div>
+    <h2>Boxes</h2>
+    <div id="servers"><div class="sub">Loading…</div></div>
     <div class="btns">
-      <button id="pingBtn">Ping now</button>
-      <button id="refreshBtn">Refresh state</button>
-      <button id="restartBtn">Restart bot process</button>
+      <button class="primary" id="pingAll">Check all now</button>
+      <button id="reloadBtn">Reload settings.js</button>
     </div>
-    <div class="okmsg" id="actionMsg"></div>
+    <div class="okmsg" id="msg"></div>
+    <div class="banner info" id="srcNote" hidden></div>
   </div>
 
-  <div class="card">
-    <h2>Target</h2>
-    <label for="publicUrl">Public URL of the sandbox</label>
-    <input id="publicUrl" type="url" placeholder="https://3001-xxxxxxxx.instabox.tech" />
-    <p class="hint">Requested at <code>/health</code> only while the machine is running. That request is what counts as use.</p>
-
-    <label for="apiKey">InstaBox API key</label>
-    <input id="apiKey" type="password" autocomplete="off" placeholder="paste a new key to replace the saved one" />
-    <p class="hint" id="keyState">Stored on this server only, chmod 600. It is never sent back to this page.</p>
-
+  <div class="card" id="cfgCard">
+    <h2>Target (single-box mode)</h2>
     <div class="row">
       <div>
-        <label for="machineId">Machine</label>
-        <input id="machineId" placeholder="m_xxxxxxxxxxxx" />
-        <p class="hint"><button id="loadMachines" style="padding:4px 10px;font-size:12px;margin-top:6px">List machines with saved key</button></p>
+        <label for="publicUrl">Public URL</label>
+        <input id="publicUrl" type="text" placeholder="https://3001-xxxx.instabox.tech" />
+        <div class="hint">Requested at <code>/health</code> only while the machine is running.</div>
       </div>
       <div>
-        <label for="interval">Ping interval</label>
-        <select id="interval">
-          <option value="120">every 2 minutes</option>
-          <option value="300">every 5 minutes</option>
-          <option value="600">every 10 minutes</option>
-          <option value="900">every 15 minutes</option>
-          <option value="1200">every 20 minutes</option>
-        </select>
-        <p class="hint">Must stay under 25 minutes or the idle pause can fire in the gap.</p>
+        <label for="machineId">Machine ID</label>
+        <input id="machineId" type="text" placeholder="m_xxxxxxxxxxxxxxxxxxxx" />
+        <div class="hint"><button id="listBtn" style="padding:4px 10px;font-size:12.5px;margin-top:6px">List machines</button></div>
       </div>
     </div>
-
-    <div class="btns"><button class="primary" id="saveBtn">Save and start</button></div>
-    <div class="okmsg" id="saveMsg"></div>
+    <label for="apiKey">InstaBox API key</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="ibk_… (leave blank to keep the saved key)" />
+    <div class="hint" id="keyHint">Stored on this host only, never sent back to the browser.</div>
+    <label for="interval">Check every</label>
+    <select id="interval">
+      <option value="60">1 minute</option>
+      <option value="120">2 minutes</option>
+      <option value="300">5 minutes</option>
+      <option value="600">10 minutes</option>
+      <option value="900">15 minutes</option>
+      <option value="1500">25 minutes</option>
+    </select>
+    <div class="hint">Above 25 minutes the free plan's idle timer can fire in the gap.</div>
+    <div class="btns"><button class="primary" id="saveBtn">Save</button></div>
+    <div id="machinesOut" class="hint"></div>
   </div>
 
   <div class="card">
     <h2>Activity</h2>
     <ul id="log"></ul>
   </div>
-
-  <div class="banner">
-    <b>Each cycle reads the machine, then acts on its state.</b>
-    <b>running</b> → health request (that traffic counts as <i>use</i>, which grows the free-plan run toward 480 minutes).
-    <b>paused</b> → <code>POST /wake</code> if it paused itself, otherwise <code>POST /resume</code>.
-    <b>stopped</b> → <code>POST /start</code>.
-    <b>cooldown</b> → nothing, because every wake is refused until it ends.
-    Wake and resume calls do <i>not</i> count as use, so the health request is kept alongside them.
-  </div>
 </div>
 
 <script>
-(() => {
   const $ = (id) => document.getElementById(id);
-  const store = {
-    get token() { return sessionStorage.getItem('kia_token') || ''; },
-    set token(v) { sessionStorage.setItem('kia_token', v); }
-  };
+  let token = localStorage.getItem('kia-token') || '';
+  let timerId = null;
+  let last = null;
 
-  const fmtTime = (iso) => {
-    if (!iso) return '—';
-    const d = new Date(iso);
-    return isNaN(d) ? String(iso) : d.toLocaleString();
-  };
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const ago = (ms) => {
-    if (!Number.isFinite(ms)) return '—';
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return s + 's';
-    if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
-    return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
-  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  async function api(path, opts = {}) {
-    const res = await fetch(path, {
+  function ago(ms) {
+    if (ms === null || ms === undefined || Number.isNaN(ms)) return '—';
+    const a = Math.abs(ms) / 1000;
+    const f = (n, u) => `${Math.round(n)}${u}`;
+    const s = a < 60 ? f(a, 's') : a < 3600 ? f(a / 60, 'm') : a < 86400 ? f(a / 3600, 'h') : f(a / 86400, 'd');
+    return ms < 0 ? `in ${s}` : `${s} ago`;
+  }
+
+  async function api(pathname, opts = {}) {
+    const res = await fetch(pathname, {
       ...opts,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Access-Token': store.token,
-        ...(opts.headers || {})
-      }
+      headers: { 'Content-Type': 'application/json', 'X-Access-Token': token, ...(opts.headers || {}) },
     });
-    if (res.status === 401) { showGate(); throw new Error('unauthorized'); }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    if (res.status === 401) throw new Error('unauthorized');
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
   }
 
-  function showGate() {
-    $('app').hidden = true;
-    $('gate').hidden = false;
+  function pill(state) {
+    const s = state || 'unknown';
+    return `<span class="pill ${esc(s)}">${esc(s)}</span>`;
   }
-  function showApp() {
+
+  function serverCard(sv) {
+    const m = sv.machine || {};
+    const st = sv.stats || {};
+    const cool = m.cooldownUntil ? new Date(m.cooldownUntil) : null;
+    const coolTxt = cool ? (cool.getTime() > Date.now() ? `${cool.toISOString().slice(11, 16)}Z · ${ago(cool.getTime() - Date.now())}` : `${cool.toISOString().slice(0, 16).replace('T', ' ')}Z`) : '—';
+    const runTxt = m.maxRunMinutes ? `${m.maxRunMinutes} min max` : '—';
+    const a = st.lastAction;
+    return `
+      <div class="server">
+        <div class="server-head">
+          <span class="nm">${esc(sv.name)}</span>
+          <span class="id">${esc(sv.machineId || 'no machine set')}</span>
+          <span class="spacer"></span>
+          ${pill(m.state || (st.lastAction && st.lastAction.kind === 'error' ? 'error' : 'unknown'))}
+          <button data-ping="${esc(sv.key)}">Check now</button>
+        </div>
+        <div class="grid" style="margin-top:12px">
+          <div class="stat"><div class="k">Run window</div><div class="v">${esc(runTxt)}</div></div>
+          <div class="stat"><div class="k">Cooldown</div><div class="v">${esc(coolTxt)}</div></div>
+          <div class="stat"><div class="k">Last ping</div><div class="v">${st.lastAt ? `${esc(st.lastStatus ?? '—')} · ${esc(st.lastLatencyMs ?? '—')} ms` : 'never'}</div></div>
+          <div class="stat"><div class="k">Next cycle</div><div class="v">${st.nextAt ? ago(st.nextAt - Date.now()) : '—'}</div></div>
+          <div class="stat"><div class="k">Last action</div><div class="v">${a ? `${esc(a.kind)} · ${esc(a.detail || '')}` : '—'}</div></div>
+          <div class="stat"><div class="k">Health ok / fail</div><div class="v">${st.ok ?? 0} / ${st.fail ?? 0}</div></div>
+          <div class="stat"><div class="k">Wake / resume / start</div><div class="v">${st.wakes ?? 0} / ${st.resumes ?? 0} / ${st.starts ?? 0}</div></div>
+          <div class="stat"><div class="k">Cooldown skips</div><div class="v">${st.cooldownSkips ?? 0}</div></div>
+        </div>
+      </div>`;
+  }
+
+  function render(data) {
+    last = data;
+    const app = $('app');
+    app.hidden = false;
     $('gate').hidden = true;
-    $('app').hidden = false;
-  }
 
-  $('gateBtn').onclick = async () => {
-    store.token = $('token').value.trim();
-    $('gateErr').textContent = '';
-    try { await boot(); sessionStorage.setItem('kia_ok', '1'); }
-    catch (e) { $('gateErr').textContent = e.message === 'unauthorized' ? 'That token was rejected.' : e.message; }
-  };
-  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('gateBtn').click(); });
+    $('hostInfo').textContent = `dashboard up ${data.uptime || '?'} · ${data.count ?? (data.servers || []).length} box(es) · ${data.source}`;
 
-  function renderMachine(s) {
-    const el = $('sState');
-    const st = (s.machine && s.machine.state) || 'unknown';
-    el.textContent = st;
-    el.className = 'pill ' + (['running','suspended','paused'].includes(st) ? st : (st === 'unknown' ? 'unknown' : st));
-    if (s.machine) {
-      $('sRun').textContent = s.machine.runStartedAt ? fmtTime(s.machine.runStartedAt) : '—';
-      $('sCool').textContent = s.machine.cooldownUntil && new Date(s.machine.cooldownUntil) > new Date()
-        ? fmtTime(s.machine.cooldownUntil) : 'none';
-      $('hostInfo').textContent = `${s.machine.name || ''} · max run ${s.machine.maxRunMinutes ?? '?'} min · up ${s.uptime || ''}`;
+    const boxes = data.servers || [];
+    if (!boxes.length) {
+      $('servers').innerHTML = '<div class="sub">No box configured. Add one below, or declare servers in <code>settings.js</code>.</div>';
     } else {
-      $('sRun').textContent = '—';
-      $('sCool').textContent = '—';
-      $('hostInfo').textContent = s.uptime ? 'dashboard up ' + s.uptime : '';
+      $('servers').innerHTML = boxes.map(serverCard).join('');
+      [...document.querySelectorAll('[data-ping]')].forEach((btn) => {
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try { render(await api('/api/ping', { method: 'POST', body: JSON.stringify({ id: btn.dataset.ping }) })); }
+          catch (e) { $('msg').textContent = e.message; }
+          finally { btn.disabled = false; }
+        };
+      });
     }
-    const st2 = s.stats || {};
-    $('sPing').textContent = st2.lastAt
-      ? `${st2.lastStatus ?? '—'} · ${st2.lastLatencyMs ?? '—'} ms · ${ago(Date.now() - st2.lastAt)} ago`
-      : 'never';
-    $('sCounts').textContent = `${st2.ok ?? 0} / ${st2.fail ?? 0}`;
-    $('sApi').textContent = `${st2.wakes ?? 0} / ${st2.resumes ?? 0} / ${st2.starts ?? 0}`;
-    const a = st2.lastAction;
-    $('sAction').textContent = a ? `${a.kind} · ${a.detail} · ${ago(Date.now() - a.at)} ago` : '—';
-    $('sNext').dataset.at = st2.nextPingAt || '';
-    tickCountdown();
-  }
 
-  function tickCountdown() {
-    const at = Number($('sNext').dataset.at || 0);
-    $('sNext').textContent = at ? ago(at - Date.now()) : '—';
-  }
-  setInterval(tickCountdown, 1000);
+    // settings.js mode: the form is meaningless, so say why instead of letting it fail.
+    const fromSettings = data.source === 'settings.js';
+    const note = $('srcNote');
+    if (fromSettings) {
+      note.hidden = false;
+      note.innerHTML = `Reading <code>${esc((data.settingsFile || {}).file || 'settings.js')}</code>. Edit that file and press <b>Reload settings.js</b> — the form below is disabled.`;
+      $('cfgCard').style.opacity = '0.55';
+      [...$('cfgCard').querySelectorAll('input,select,button')].forEach((el) => { el.disabled = true; });
+    } else {
+      note.hidden = true;
+      $('cfgCard').style.opacity = '1';
+      [...$('cfgCard').querySelectorAll('input,select,button')].forEach((el) => { el.disabled = false; });
+      fillConfig(data.config || {});
+    }
 
-  function renderLog(entries) {
-    $('log').innerHTML = (entries || []).slice(0, 80).map((e) => {
-      const t = new Date(e.t).toLocaleTimeString();
-      return `<li><span class="t">${t}</span><span class="${esc(e.level)}">${esc(e.message)}</span></li>`;
-    }).join('') || '<li><span class="info">No activity yet.</span></li>';
+    if ((data.settingsErrors || []).length) {
+      note.hidden = false;
+      note.innerHTML = `<b>settings.js problems:</b><br>${data.settingsErrors.map(esc).join('<br>')}`;
+    }
+
+    renderLog(data.log || []);
   }
 
   function fillConfig(c) {
-    $('publicUrl').value = c.publicUrl || '';
     $('machineId').value = c.machineId || '';
+    $('publicUrl').value = c.publicUrl || '';
     if (c.intervalSeconds) {
       const opt = [...$('interval').options].find((o) => Number(o.value) === c.intervalSeconds);
       if (!opt) {
         const o = document.createElement('option');
-        o.value = String(c.intervalSeconds); o.textContent = `every ${Math.round(c.intervalSeconds/60)} minutes`;
+        o.value = String(c.intervalSeconds);
+        o.textContent = `${c.intervalSeconds} seconds`;
         $('interval').appendChild(o);
       }
       $('interval').value = String(c.intervalSeconds);
     }
-    $('keyState').textContent = c.hasKey
-      ? `Key saved: ${c.keyMasked} — paste a new one only to replace it.`
-      : 'No key saved yet. Paste one to enable machine state, restart, and machine listing.';
-    $('apiKey').placeholder = c.hasKey ? 'leave blank to keep the saved key' : 'paste your InstaBox API key';
+    $('keyHint').textContent = c.hasKey
+      ? `Saved key ${c.keyMasked} — leave blank to keep it.`
+      : 'No key saved yet. Wake/resume/start all need one.';
   }
 
-  let pollTimer = null;
-  async function refresh() {
-    try {
-      const s = await api('/api/state');
-      showApp();
-      fillConfig(s.config);
-      renderMachine(s);
-      renderLog(s.log);
-    } catch (e) {
-      if (e.message !== 'unauthorized') console.error(e);
+  function renderLog(entries) {
+    $('log').innerHTML = (entries || []).slice(0, 120).map((e) => {
+      const t = new Date(e.t).toLocaleTimeString();
+      return `<li><span class="t">${t}</span><span class="who">${esc(e.name || 'watchdog')}</span><span class="${esc(e.level)}">${esc(e.message)}</span></li>`;
+    }).join('') || '<li><span class="info">No activity yet.</span></li>';
+  }
+
+  async function poll() {
+    try { render(await api('/api/state')); }
+    catch (e) {
+      if (e.message === 'unauthorized') { $('app').hidden = true; $('gate').hidden = false; stopPolling(); }
     }
   }
 
-  async function boot() {
-    const s = await api('/api/state');
-    showApp();
-    fillConfig(s.config);
-    renderMachine(s);
-    renderLog(s.log);
-    clearInterval(pollTimer);
-    pollTimer = setInterval(refresh, 5000);
-  }
+  function startPolling() { stopPolling(); poll(); timerId = setInterval(poll, 5000); }
+  function stopPolling() { if (timerId) clearInterval(timerId); timerId = null; }
+
+  $('gateBtn').onclick = async () => {
+    const t = $('token').value.trim();
+    if (!t) return;
+    token = t;
+    try {
+      await api('/api/state');
+      localStorage.setItem('kia-token', t);
+      $('gateErr').textContent = '';
+      startPolling();
+    } catch {
+      $('gateErr').textContent = 'That token was rejected.';
+      token = '';
+    }
+  };
+
+  $('pingAll').onclick = async () => {
+    $('pingAll').disabled = true;
+    $('msg').textContent = 'Checking…';
+    try { render(await api('/api/ping', { method: 'POST', body: '{}' })); $('msg').textContent = 'Checked.'; }
+    catch (e) { $('msg').textContent = e.message; }
+    finally { $('pingAll').disabled = false; }
+  };
+
+  $('reloadBtn').onclick = async () => {
+    $('reloadBtn').disabled = true;
+    try {
+      const d = await api('/api/reload-settings', { method: 'POST', body: '{}' });
+      render(d);
+      $('msg').textContent = `Reloaded — ${d.count ?? (d.servers || []).length} box(es).`;
+      if ((d.settingsErrors || []).length) $('msg').textContent = 'Reloaded with problems — see the note above.';
+    } catch (e) { $('msg').textContent = e.message; }
+    finally { $('reloadBtn').disabled = false; }
+  };
 
   $('saveBtn').onclick = async () => {
-    $('saveMsg').textContent = 'Saving…';
+    const body = {
+      machineId: $('machineId').value.trim(),
+      publicUrl: $('publicUrl').value.trim(),
+      intervalSeconds: Number($('interval').value),
+    };
+    const k = $('apiKey').value.trim();
+    if (k) body.apiKey = k;
     try {
-      const body = {
-        publicUrl: $('publicUrl').value.trim(),
-        machineId: $('machineId').value.trim(),
-        intervalSeconds: Number($('interval').value)
-      };
-      const k = $('apiKey').value.trim();
-      if (k) body.apiKey = k;
       await api('/api/config', { method: 'POST', body: JSON.stringify(body) });
       $('apiKey').value = '';
-      $('saveMsg').textContent = 'Saved. Pinging on the new schedule.';
-      await refresh();
-    } catch (e) { $('saveMsg').textContent = 'Error: ' + e.message; }
+      $('msg').textContent = 'Saved.';
+      poll();
+    } catch (e) { $('msg').textContent = e.message; }
   };
 
-  $('pingBtn').onclick = async () => {
-    $('actionMsg').textContent = 'Pinging…';
+  $('listBtn').onclick = async () => {
+    $('machinesOut').textContent = 'Loading…';
     try {
-      const r = await api('/api/ping', { method: 'POST' });
-      $('actionMsg').textContent = r.result && r.result.ok
-        ? `OK — HTTP ${r.result.status} in ${r.result.ms} ms`
-        : `Failed — ${(r.result && (r.result.error || ('HTTP ' + r.result.status))) || 'unknown'}`;
-      renderMachine(r); renderLog(r.log);
-    } catch (e) { $('actionMsg').textContent = 'Error: ' + e.message; }
-  };
-
-  $('refreshBtn').onclick = async () => {
-    $('actionMsg').textContent = 'Refreshing…';
-    try {
-      const s = await api('/api/refresh', { method: 'POST' });
-      renderMachine({ ...s, uptime: '' }); renderLog(s.log);
-      $('actionMsg').textContent = 'State refreshed.';
-    } catch (e) { $('actionMsg').textContent = 'Error: ' + e.message; }
-  };
-
-  $('restartBtn').onclick = async () => {
-    if (!confirm('Send pkill to the bot process inside the sandbox? Your supervisor should restart it.')) return;
-    $('actionMsg').textContent = 'Restarting…';
-    try {
-      const r = await api('/api/restart-bot', { method: 'POST' });
-      $('actionMsg').textContent = 'Sent: ' + (r.stdout || '(no output)').trim();
-    } catch (e) { $('actionMsg').textContent = 'Error: ' + e.message; }
-  };
-
-  $('loadMachines').onclick = async () => {
-    $('saveMsg').textContent = 'Loading machines…';
-    try {
-      const r = await api('/api/machines', { method: 'POST', body: '{}' });
-      const list = r.machines || [];
-      if (!list.length) { $('saveMsg').textContent = 'No machines returned for that key.'; return; }
-      $('saveMsg').innerHTML = 'Click one to fill the field: ' + list.map((m) =>
-        `<button data-id="${esc(m.id)}" style="padding:4px 10px;font-size:12px;margin:4px 4px 0 0">${esc(m.name)} · ${esc(m.state)}</button>`
+      const k = $('apiKey').value.trim();
+      const d = await api('/api/machines', { method: 'POST', body: JSON.stringify(k ? { apiKey: k } : {}) });
+      if (!d.machines.length) { $('machinesOut').textContent = 'No machines on this key.'; return; }
+      $('machinesOut').innerHTML = d.machines.map((m) =>
+        `<div><code>${esc(m.name)}</code> ${esc(m.state)} — <a href="#" data-m="${esc(m.id)}" style="color:var(--accent)">use</a> <span class="sub">${esc(m.id)}</span></div>`
       ).join('');
-      [...document.querySelectorAll('[data-id]')].forEach((b) => {
-        b.onclick = () => { $('machineId').value = b.dataset.id; };
+      [...$('machinesOut').querySelectorAll('[data-m]')].forEach((a) => {
+        a.onclick = (ev) => { ev.preventDefault(); $('machineId').value = a.dataset.m; };
       });
-    } catch (e) { $('saveMsg').textContent = 'Error: ' + e.message; }
+    } catch (e) { $('machinesOut').textContent = e.message; }
   };
 
-  if (store.token && sessionStorage.getItem('kia_ok')) boot().catch(() => showGate());
-  else showGate();
-})();
+  if (token) startPolling(); else $('gate').hidden = false;
 </script>
 </body>
 </html>

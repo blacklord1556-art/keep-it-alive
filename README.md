@@ -1,8 +1,8 @@
 # Keep It Alive
 
-A small self-hosted dashboard that keeps an InstaBox sandbox from going idle, and tells you the truth about its state.
+A small self-hosted dashboard that keeps InstaBox sandboxes from going idle, and tells you the truth about their state.
 
-It runs on a cheap 1 GB VPS. No database, no build step, **zero npm dependencies** — Node 20+ and nothing else.
+It watches **one box or fifty**: declare them in `settings.js`, or enter a single machine in the browser. It runs on a cheap 1 GB VPS or inside a Pterodactyl container. No database, no build step, **zero npm dependencies** — Node 20+ and nothing else.
 
 ---
 
@@ -40,6 +40,47 @@ Be clear about this before you rely on it:
 - **It cannot make a free tier behave like a paid one.** If downtime is unacceptable, the honest fix is a paid plan or moving the workload to a VPS that never stops.
 
 The dashboard labels these as platform limits rather than hiding them behind a green light.
+
+---
+
+## Watching many boxes: `settings.js`
+
+One deployment can watch every sandbox you own. Copy the example and put your keys in:
+
+```bash
+cp settings.example.js settings.js
+```
+
+```js
+export default {
+  intervalSeconds: 300,              // default for boxes that do not set their own
+  servers: [
+    {
+      name: 'xeon-xmd',              // label in the dashboard
+      machineId: 'm_agrez56…',       // required
+      apiKey: 'ibk_…',               // required — must be able to read AND start the box
+      publicUrl: 'https://3001-…',   // optional, but this is what extends the run window
+    },
+    {
+      name: 'second-box',
+      machineId: 'm_…',
+      apiKey: 'ibk_…',
+      intervalSeconds: 240,          // per-box override, 60–1500
+    },
+    { name: 'spare', machineId: 'm_…', apiKey: 'ibk_…', enabled: false },
+  ],
+}
+```
+
+Three things worth knowing:
+
+- **`settings.js` is git-ignored.** It holds real keys, so it must never be committed. `settings.example.js` is the committed template. Because it is ignored, `git pull` never overwrites it.
+- **One bad entry cannot take down the others.** A missing `machineId`, a duplicate, or an unreadable file is reported on the dashboard and in the console as a plain sentence, and the remaining boxes keep running.
+- **Edits take effect without a restart.** The file's mtime is checked every 10 seconds; press **Reload settings.js** on the dashboard, or just wait for the next tick, and the box list is rebuilt in place. Counters and history survive for boxes that still exist.
+
+Each box is read and acted on independently, at its own interval. One slow `resume` operation never delays the others, and a box that is in cooldown is skipped instead of retrying.
+
+When `settings.js` declares at least one server, the browser form is disabled — the dashboard shows the file path and the reload button instead, because two sources of truth for the same key is how keys get lost.
 
 ---
 
@@ -96,6 +137,10 @@ journalctl -u keep-it-alive -f
 
 ## First-run checklist
 
+**Single box, no file editing:** use the form on the dashboard.
+
+**Many boxes:** put them in `settings.js` before starting; the form is then disabled and the dashboard just reports.
+
 1. Open the dashboard and enter the access token.
 2. Paste the **public URL** of your sandbox, e.g. `https://3001-xxxxxxxx.instabox.tech`.
 3. Paste your **InstaBox API key**. It is saved server-side at `data/config.json` (mode 600) and never returned to the browser — the page only ever shows a masked form like `ibk_jykq…kxuq`.
@@ -124,12 +169,50 @@ Environment variables:
 | Variable | Default | Notes |
 |---|---|---|
 | `PORT` | `8787` | Listen port |
-| `HOST` | `127.0.0.1` | Non-loopback requires `ACCESS_TOKEN` |
-| `ACCESS_TOKEN` | generated | Overrides the stored token |
+| `SERVER_PORT` | — | Set by Pterodactyl/Wings for the allocated port; also switches the app into panel mode |
+| `PANEL` | auto | `1` forces panel mode (bind `0.0.0.0`, expect `SERVER_PORT`) |
+| `HOST` | `127.0.0.1`, `0.0.0.0` in panel mode | Interface to bind |
+| `ACCESS_TOKEN` | generated into `data/token.txt` | Pins the dashboard token; set this on a panel |
+| `SETTINGS_FILE` | `./settings.js` | Alternate path for the multi-box config |
 | `DATA_DIR` | `./data` | Where config and token live |
 | `INSTABOX_BASE` | `https://api.instabox.sh` | Only change if the API moves |
 
 The interval is clamped to **60–1500 seconds**. Anything above 25 minutes risks letting a 30-minute idle timer fire in the gap.
+
+---
+
+## Hosting on a Pterodactyl panel
+
+It works, because this is just a long-lived Node process with no database and no build step. A few panel-specific things decide whether it runs or restart-loops.
+
+**Egg.** Import **node.js (generic)** from `eggs.pterodactyl.io` and pick the `nodejs_22` image (any of 12–25 works; this needs 20+).
+
+**Variables to set on the server:**
+
+| Variable | Value | Why |
+|---|---|---|
+| `MAIN_FILE` | `server.js` | The generic egg's default startup command points at `index.js`, so this is the one field you must not skip |
+| `USER_UPLOAD` | `1` | If you upload the zip through the file manager instead of cloning |
+| `GIT_ADDRESS` | `https://github.com/blacklord1556-art/keep-it-alive` | Alternative to uploading; pair with `AUTO_UPDATE=1` |
+| `ACCESS_TOKEN` | a long random string | Without it a token is generated into `data/token.txt`, which is fine but easier to lose |
+
+**Startup command.** Edit it to `node /home/container/{{MAIN_FILE}}`. The stock command hardcodes `/home/container/index.js`.
+
+**Port.** Assign an allocation. Wings injects `SERVER_PORT`, and the app binds `0.0.0.0:$SERVER_PORT` automatically — you do not set `PORT` or `HOST` by hand. Open the panel's allocation URL; you should get the token gate.
+
+**"Running" detection.** Wings keeps the server marked *starting* until the console prints the string configured under **Running when the console shows**. This app prints `ready        dashboard is up` early, so set that field to `dashboard is up` (or just `ready`).
+
+**Stop command.** The generic egg stops with `^C` (SIGINT). Both SIGINT and SIGTERM are handled and log a final state line, so stops look clean in the console.
+
+**Persistence.** Everything under `/home/container` is the server volume, so `data/` and your `settings.js` survive restarts. `settings.js` is git-ignored, which also means a `git pull` won't clobber the keys you pasted into the file manager.
+
+**Resources.** Idle footprint is roughly 40–50 MB RSS with a handful of boxes, so a 256 MB allocation is generous. No native modules are compiled, so `npm install` does nothing and cannot fail.
+
+### The honest caveats
+
+- **A panel that sleeps defeats the purpose.** Pterodactyl itself has no idle-sleep feature, but free hosts add their own suspension, expiry, or inactivity rules. If your panel slot stops when nobody is watching, the watchdog dies with it and nothing gets woken.
+- **Free panels are usually game-shaped.** Many terms of service forbid non-game workloads, bots, or "abuse". Read your host's rules before moving a WhatsApp bot or a watchdog there; that is the host's call, not something this code can work around.
+- **Consider what you are actually keeping alive.** If the panel slot genuinely runs 24/7, the better use of it is hosting the WhatsApp bot itself — it needs ~353 MB RSS and its `sessions/` folder, well within a 1 GB slot — and then you do not need a watchdog for InstaBox at all. This tool exists for boxes you cannot move.
 
 ---
 
@@ -162,7 +245,7 @@ The machine object carries `state`, `runStartedAt`, `cooldownUntil`, `autoSuspen
 
 - The API key is written 0600 and never sent to the browser.
 - All state-changing routes require the access token, compared in constant time.
-- The dashboard refuses a non-loopback bind without an explicit `ACCESS_TOKEN`.
+- The dashboard is token-gated even on a public bind. If none is supplied it generates one into `data/token.txt` (0600) and prints it, rather than refusing to boot inside a container that would just restart-loop. Set `ACCESS_TOKEN` explicitly to pin it.
 - Prefer the SSH tunnel. If you expose it publicly, put it behind HTTPS (Caddy/nginx) — a bare HTTP port leaks the token to anyone on the path.
 - The **Restart bot process** button sends `pkill` inside your sandbox. It assumes a supervisor restarts the process, as InstaBox's `run.sh` loop does.
 

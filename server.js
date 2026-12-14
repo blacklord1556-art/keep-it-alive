@@ -1,37 +1,47 @@
-// Keep It Alive — a tiny self-hosted dashboard for an InstaBox sandbox.
-// Zero runtime dependencies: Node 20+ only, so it installs on a 1 GB VPS in seconds.
+// Keep It Alive — a tiny self-hosted dashboard for InstaBox sandboxes.
+// Zero runtime dependencies: Node 20+ only, so it installs in seconds on a 1 GB
+// VPS or inside a Pterodactyl container.
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { accessToken, getConfig, publicConfig, saveConfig, tokenMatches, clampInterval } from './lib/store.js'
 import { execOnMachine, listMachines } from './lib/instabox.js'
+import { settingsFileInfo } from './lib/settings.js'
 import {
-  getMachineCache,
   pingNow,
   refreshNow,
+  reloadSettings,
   restartSchedulerWithNewInterval,
+  runtimeTarget,
   snapshot,
   startScheduler,
 } from './lib/pinger.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
-const PORT = Number(process.env.PORT || 8787)
-const HOST = process.env.HOST || '127.0.0.1'
 const STARTED = Date.now()
 
+// Pterodactyl/Wings hands the allocated port in SERVER_PORT and expects the
+// process to listen on all interfaces inside the container. A VPS bind stays on
+// loopback by default, reached over an SSH tunnel.
+const PANEL = Boolean(process.env.SERVER_PORT) || process.env.PANEL === '1'
+const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 8787)
+const HOST = process.env.HOST || (PANEL ? '0.0.0.0' : '127.0.0.1')
+
 // --- startup token -----------------------------------------------------------
-const token = accessToken({ create: true })
+// On loopback the token comes from data/token.txt (printed on first run). On a
+// public bind the token is mandatory: if none was supplied one is generated now,
+// because refusing to boot inside a panel container just loops the restart.
+let token = accessToken({ create: true })
 if (!token) {
-  console.error('[fatals] could not establish an access token')
+  console.error('[fatal] could not establish an access token')
   process.exit(1)
 }
 if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !process.env.ACCESS_TOKEN) {
-  console.error(
-    `[fatal] refusing to listen on ${HOST} without an explicit ACCESS_TOKEN.\n` +
-      '        Set ACCESS_TOKEN in .env, or keep HOST=127.0.0.1 and use an SSH tunnel.'
-  )
-  process.exit(1)
+  console.log('')
+  console.log('  No ACCESS_TOKEN set, and this is not a loopback bind.')
+  console.log(`  Using the token in data/token.txt: ${token}`)
+  console.log('  Set ACCESS_TOKEN in the panel/env vars to pin it there instead.')
 }
 
 // --- helpers -----------------------------------------------------------------
@@ -85,7 +95,7 @@ const server = http.createServer(async (req, res) => {
   const method = req.method || 'GET'
 
   try {
-    // Public: the page shell, and a liveness probe for the VPS itself.
+    // Public: the page shell, and a liveness probe for the host itself.
     if (method === 'GET' && (p === '/' || p === '/index.html')) {
       const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'))
       return send(res, 200, html, 'text/html; charset=utf-8')
@@ -104,10 +114,26 @@ const server = http.createServer(async (req, res) => {
         ...snapshot(),
         uptime: uptimeText(Date.now() - STARTED),
         tokenSource: process.env.ACCESS_TOKEN ? 'env' : 'file',
+        panel: PANEL,
       })
     }
 
+    if (method === 'POST' && p === '/api/reload-settings') {
+      const meta = await reloadSettings()
+      await refreshNow()
+      return send(res, 200, { ok: true, meta, ...snapshot() })
+    }
+
     if (method === 'POST' && p === '/api/config') {
+      const meta = snapshot()
+      if (meta.source === 'settings.js') {
+        return send(res, 409, {
+          error:
+            'This instance is driven by settings.js. Edit that file, then press "Reload settings".',
+          source: 'settings.js',
+          file: settingsFileInfo().file,
+        })
+      }
       const body = await readJson(req)
       const patch = {}
       if (typeof body.publicUrl === 'string') patch.publicUrl = body.publicUrl.trim()
@@ -118,13 +144,14 @@ const server = http.createServer(async (req, res) => {
       if (body.intervalSeconds !== undefined) patch.intervalSeconds = clampInterval(body.intervalSeconds)
 
       const next = saveConfig(patch)
-      restartSchedulerWithNewInterval(next.intervalSeconds)
+      await restartSchedulerWithNewInterval(next.intervalSeconds)
       await refreshNow()
       return send(res, 200, { ok: true, config: publicConfig(next) })
     }
 
     if (method === 'POST' && p === '/api/ping') {
-      const result = await pingNow()
+      const body = await readJson(req).catch(() => ({}))
+      const result = await pingNow(typeof body.id === 'string' ? body.id : undefined)
       return send(res, 200, { ok: true, result, ...snapshot() })
     }
 
@@ -151,11 +178,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (method === 'POST' && p === '/api/restart-bot') {
-      const cfg = getConfig()
-      if (!cfg.apiKey || !cfg.machineId) return send(res, 400, { error: 'API key and machine id required' })
       const body = await readJson(req).catch(() => ({}))
+      const target = body.id ? runtimeTarget(String(body.id)) : null
+      const cfg = getConfig()
+      const apiKey = target?.apiKey || cfg.apiKey
+      const machineId = target?.machineId || cfg.machineId
+      if (!apiKey || !machineId) return send(res, 400, { error: 'API key and machine id required' })
       const pattern = typeof body.pattern === 'string' && body.pattern.trim() ? body.pattern.trim() : 'node index.js'
-      const out = await execOnMachine(cfg.apiKey, cfg.machineId, `pkill -f "${pattern.replace(/"/g, '')}" 2>&1; echo exit=$?`)
+      const out = await execOnMachine(apiKey, machineId, `pkill -f "${pattern.replace(/"/g, '')}" 2>&1; echo exit=$?`)
       return send(res, 200, {
         ok: true,
         stdout: String(out?.stdout || '').slice(-500),
@@ -175,27 +205,37 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-server.listen(PORT, HOST, () => {
-  const cfg = getConfig()
+server.listen(PORT, HOST, async () => {
+  await startScheduler()
+  const meta = snapshot()
+  const sf = settingsFileInfo()
+
   console.log('')
   console.log('  Keep It Alive')
-  console.log(`  listening   http://${HOST}:${PORT}`)
+  console.log(`  listening    http://${HOST}:${PORT}`)
   console.log(`  access token ${process.env.ACCESS_TOKEN ? '(from ACCESS_TOKEN)' : token}`)
-  console.log(`  target      ${cfg.publicUrl || '(not configured yet — open the dashboard)'}`)
-  console.log(`  interval    every ${cfg.intervalSeconds}s`)
-  if (HOST === '127.0.0.1') {
+  console.log(`  boxes        ${meta.count} from ${meta.source}${PANEL ? '  (panel mode)' : ''}`)
+  if (sf.exists && meta.source !== 'settings.js' && meta.settingsErrors.length === 0) {
+    console.log(`  settings.js  found but declared no servers: ${sf.file}`)
+  }
+  for (const err of meta.settingsErrors) console.log(`  settings.js  ${err}`)
+  for (const s of meta.servers) {
+    console.log(`  - ${s.name.padEnd(14)} ${s.machineId || '(no machine)'}  every ${s.intervalSeconds}s`)
+  }
+  console.log('  ready        dashboard is up')
+  if (!PANEL && HOST === '127.0.0.1') {
     console.log('')
     console.log('  Bound to loopback. From your laptop:')
-    console.log(`    ssh -L ${PORT}:127.0.0.1:${PORT} user@this-vps`)
+    console.log(`    ssh -L ${PORT}:127.0.0.1:${PORT} user@this-host`)
     console.log(`    then open http://127.0.0.1:${PORT}`)
   }
   console.log('')
-  startScheduler()
 })
 
-// Surface the state we actually know, rather than pretending pings outrank limits.
-process.on('SIGTERM', () => {
-  const m = getMachineCache()
-  if (m) console.log(`[exit] last known machine state: ${m.state}`)
-  process.exit(0)
-})
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    const s = snapshot()
+    console.log(`[exit] ${sig} — ${s.count} box(es) last seen: ${s.servers.map((x) => `${x.name}=${x.machine?.state || '?'}`).join(' ')}`)
+    process.exit(0)
+  })
+}
