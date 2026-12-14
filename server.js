@@ -16,6 +16,7 @@ import {
   runtimeTarget,
   snapshot,
   startScheduler,
+  syncTargets,
 } from './lib/pinger.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
@@ -206,7 +207,9 @@ const server = http.createServer(async (req, res) => {
 })
 
 server.listen(PORT, HOST, async () => {
-  await startScheduler()
+  // Read settings.js first so the banner can list the boxes, then start the timer.
+  // Otherwise the first "watching …" lines print above the banner.
+  await syncTargets({ force: true, quiet: true })
   const meta = snapshot()
   const sf = settingsFileInfo()
 
@@ -230,6 +233,7 @@ server.listen(PORT, HOST, async () => {
     console.log(`    then open http://127.0.0.1:${PORT}`)
   }
   console.log('')
+  await startScheduler()
 })
 
 for (const sig of ['SIGTERM', 'SIGINT']) {
