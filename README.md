@@ -295,6 +295,31 @@ The machine object carries `state`, `runStartedAt`, `cooldownUntil`, `autoSuspen
 - Prefer the SSH tunnel. If you expose it publicly, put it behind HTTPS (Caddy/nginx) — a bare HTTP port leaks the token to anyone on the path.
 - The **Restart bot process** button sends `pkill` inside your sandbox. It assumes a supervisor restarts the process, as InstaBox's `run.sh` loop does.
 
+## GitHub Actions runner (no server needed)
+
+If you have nowhere always-on to run the dashboard, GitHub Actions can run
+the same check on a schedule instead: `.github/workflows/keepalive.yml` runs
+`scripts/check-once.mjs` every 5 minutes. It does one cycle per box — ping
+`/health` while running, wake / resume / start when down — then exits. The
+repo is public, so Actions minutes are free.
+
+Setup:
+
+1. Repo **Settings -> Secrets and variables -> Actions -> New repository secret**:
+   - `INSTABOX_API_KEY` — InstaBox key for the account that owns the first machine.
+   - `INSTABOX_API_KEY_2` — InstaBox key for the second account, if a box lives there.
+   A box whose secret is missing runs ping-only until its secret is added.
+   Get each key from that account's InstaBox dashboard. Never paste a key in
+   chat, in a file in this repo, or in an issue.
+2. Open the repo's **Actions** tab, pick **Keep alive**, and press **Run workflow** to test one check right now.
+3. The boxes it watches are the `BOXES` list at the top of `scripts/check-once.mjs`. To watch another machine, add an entry there (and a secret if it is on another InstaBox account).
+
+Caveats:
+
+- GitHub pauses scheduled workflows after 60 days with no pushes to the repo. Push any small commit now and then to keep the schedule alive.
+- A run exits 1 when a box errors (bad key, health ping failed, wake/start failed) so the failure is visible in the Actions tab; cooldowns and transitional states exit 0.
+
+---
 ## Licence
 
 MIT. Do what you like with it.
