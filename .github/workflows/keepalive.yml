@@ -4,8 +4,9 @@
 # wake / resume / start its InstaBox machine when it is down. The check
 # itself lives in scripts/check-once.mjs; this file only schedules it.
 #
-# Secret (repo Settings -> Secrets and variables -> Actions -> New secret):
-#   INSTABOX_API_KEY    InstaBox API key, account 1 (varnox-host machine)
+# Secrets (repo Settings -> Secrets and variables -> Actions -> New secret):
+#   INSTABOX_API_KEY_1.._5  InstaBox keys, one per account
+#     _1 varnox-host, _2 account 2, _3 varnox-worker-3, _4 account 4, _5 account 5
 # A box whose secret is missing runs ping-only until its secret is added.
 # Get the key from that account's InstaBox dashboard. Never paste a key
 # in chat, in a file in this repo, or in an issue.
@@ -42,5 +43,9 @@ jobs:
           node-version: '20'
       - name: Check boxes once
         env:
-          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_API_KEY_1: ${{ secrets.INSTABOX_API_KEY_1 }}
+          INSTABOX_API_KEY_2: ${{ secrets.INSTABOX_API_KEY_2 }}
+          INSTABOX_API_KEY_3: ${{ secrets.INSTABOX_API_KEY_3 }}
+          INSTABOX_API_KEY_4: ${{ secrets.INSTABOX_API_KEY_4 }}
+          INSTABOX_API_KEY_5: ${{ secrets.INSTABOX_API_KEY_5 }}
         run: node scripts/check-once.mjs
