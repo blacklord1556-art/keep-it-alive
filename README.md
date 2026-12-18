@@ -306,10 +306,9 @@ repo is public, so Actions minutes are free.
 Setup:
 
 1. Repo **Settings -> Secrets and variables -> Actions -> New repository secret**:
-   - `INSTABOX_API_KEY` — InstaBox key for the account that owns the first machine.
-   - `INSTABOX_API_KEY_2` — InstaBox key for the second account, if a box lives there.
+   - `INSTABOX_API_KEY` — InstaBox key for the account that owns the machine.
    A box whose secret is missing runs ping-only until its secret is added.
-   Get each key from that account's InstaBox dashboard. Never paste a key in
+   Get the key from that account's InstaBox dashboard. Never paste a key in
    chat, in a file in this repo, or in an issue.
 2. Open the repo's **Actions** tab, pick **Keep alive**, and press **Run workflow** to test one check right now.
 3. The boxes it watches are the `BOXES` list at the top of `scripts/check-once.mjs`. To watch another machine, add an entry there (and a secret if it is on another InstaBox account).
