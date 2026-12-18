@@ -1,0 +1,48 @@
+# Keep It Alive — GitHub Actions runner.
+#
+# Runs the one-shot check every 5 minutes: ping each box's /health, and
+# wake / resume / start its InstaBox machine when it is down. The check
+# itself lives in scripts/check-once.mjs; this file only schedules it.
+#
+# Secrets (repo Settings -> Secrets and variables -> Actions -> New secret):
+#   INSTABOX_API_KEY    InstaBox API key, account 1 (varnox-host machine)
+#   INSTABOX_API_KEY_2  InstaBox API key, account 2 (mechon machine)
+# A box whose secret is missing runs ping-only until its secret is added.
+# Get each key from that account's InstaBox dashboard. Never paste a key
+# in chat, in a file in this repo, or in an issue.
+#
+# Notes:
+# - The repo is public, so Actions minutes are free; each run takes ~1 min.
+# - GitHub pauses scheduled workflows after 60 days with no pushes to the
+#   repo. Push any small commit now and then to keep the schedule alive.
+# - "Run workflow" in the Actions tab runs one check right now.
+
+name: Keep alive
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/check-once.mjs'
+      - 'lib/instabox.js'
+      - '.github/workflows/keepalive.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check boxes once
+        env:
+          INSTABOX_API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+          INSTABOX_API_KEY_2: ${{ secrets.INSTABOX_API_KEY_2 }}
+        run: node scripts/check-once.mjs
