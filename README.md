@@ -306,7 +306,8 @@ repo is public, so Actions minutes are free.
 Setup:
 
 1. Repo **Settings -> Secrets and variables -> Actions -> New repository secret**:
-   - `INSTABOX_API_KEY` — InstaBox key for the account that owns the machine.
+   - `INSTABOX_API_KEY_1` .. `INSTABOX_API_KEY_5` — InstaBox keys, one per account
+     (`_1` varnox-host, `_2` account 2, `_3` varnox-worker-3, `_4` account 4, `_5` account 5).
    A box whose secret is missing runs ping-only until its secret is added.
    Get the key from that account's InstaBox dashboard. Never paste a key in
    chat, in a file in this repo, or in an issue.
