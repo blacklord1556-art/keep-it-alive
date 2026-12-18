@@ -14,8 +14,7 @@
 //
 // Config comes from the environment, never from a file in this repo:
 //   INSTABOX_API_KEY    InstaBox key for account 1 (varnox-host machine)
-//   INSTABOX_API_KEY_2  InstaBox key for account 2 (mechon machine)
-// Set both as GitHub Actions secrets (repo Settings -> Secrets and variables
+// Set it as a GitHub Actions secret (repo Settings -> Secrets and variables
 // -> Actions). A box whose key is missing runs ping-only until its secret
 // is set.
 //
@@ -40,12 +39,6 @@ const BOXES = [
     machineId: 'm_agrhxbjsoerweubom5ul5tk73m',
     apiKey: process.env.INSTABOX_API_KEY || '',
     publicUrl: 'https://3000-agrhxbjsoerweubom5ul5tk73m.instabox.tech/api/health',
-  },
-  {
-    name: 'mechon',
-    machineId: 'm_agrilwl4jijbnvssjmwndjxkv4',
-    apiKey: process.env.INSTABOX_API_KEY_2 || '',
-    publicUrl: 'https://8080-agrilwl4jijbnvssjmwndjxkv4.instabox.tech/health',
   },
 ]
 
@@ -198,7 +191,7 @@ for (const box of BOXES) {
 
 const configured = BOXES.filter((b) => b.apiKey || b.publicUrl).length
 if (!configured) {
-  console.error('no boxes configured: set INSTABOX_API_KEY / INSTABOX_API_KEY_2 as Actions secrets')
+  console.error('no boxes configured: set INSTABOX_API_KEY as an Actions secret')
   process.exit(1)
 }
 if (results.includes('error')) {
