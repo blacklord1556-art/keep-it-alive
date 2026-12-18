@@ -14,7 +14,7 @@
 //
 // Config comes from the environment, never from a file in this repo:
 //   INSTABOX_API_KEY_1.._5  InstaBox keys, one per account:
-//     _1 varnox-host, _2 account 2, _3 varnox-worker-3, _4 account 4, _5 account 5
+//     _1 varnox-host, _2 account 2, _3 varnox-worker-3, _4 varnox-worker-4, _5 account 5
 // Set it as a GitHub Actions secret (repo Settings -> Secrets and variables
 // -> Actions). A box whose key is missing runs ping-only until its secret
 // is set.
@@ -46,6 +46,12 @@ const BOXES = [
     machineId: 'm_agriwfi734zate2s4sxh4xwpvq',
     apiKey: process.env.INSTABOX_API_KEY_3 || '',
     publicUrl: 'https://4000-agriwfi734zate2s4sxh4xwpvq.instabox.tech/health',
+  },
+  {
+    name: 'varnox-worker-4',
+    machineId: 'm_agriwmdwquywpqggkx6odbscae',
+    apiKey: process.env.INSTABOX_API_KEY_4 || '',
+    publicUrl: 'https://4000-agriwmdwquywpqggkx6odbscae.instabox.tech/health',
   },
 ]
 
